@@ -6,6 +6,7 @@ Authors: Tjeerd Jan Heeringa
 module
 
 public import Mathlib.Analysis.InnerProductSpace.Abs
+public import Mathlib.Analysis.InnerProductSpace.PartialIsometry
 public import Mathlib.Analysis.Normed.Operator.Extend
 
 /-!
@@ -35,44 +36,34 @@ variable {E F : Type*}
 
 section Polar
 
-private def polarₗᵢAux (T : E →L[ℂ] F) : T.abs.range →ₗ[ℂ] F :=
-  Submodule.liftQ _ T (le_of_eq_of_le T.ker_abs fun _ a ↦ a)
-    ∘ₗ T.abs.quotKerEquivRange.symm.toLinearMap
+omit [CompleteSpace E] [CompleteSpace F] in
+private theorem apply_mem_topologicalClosure_range (T : E →L[ℂ] F) (x : E) :
+    T x ∈ T.range.topologicalClosure :=
+  T.range.le_topologicalClosure (LinearMap.mem_range_self _ x)
 
-@[simp]
-private theorem polarₗᵢAux_apply (T : E →L[ℂ] F) (x : E) (h : T.abs x ∈ T.abs.range) :
-    polarₗᵢAux T ⟨T.abs x, h⟩ = T x :=
-  congrArg _ (T.abs.quotKerEquivRange_symm_apply_image x h)
-
-private theorem denseRange_inclusion (T : E →L[ℂ] F) :
-    DenseRange (Submodule.inclusion T.abs.range.le_topologicalClosure) :=
-  (denseRange_inclusion_iff T.abs.range.le_topologicalClosure).mpr
-    (Submodule.topologicalClosure_coe _).subset
+omit [CompleteSpace E] [CompleteSpace F] in
+private theorem denseRange_codRestrict_topologicalClosure_range (T : E →L[ℂ] F) :
+    DenseRange ((T : E →ₗ[ℂ] F).codRestrict _ T.apply_mem_topologicalClosure_range) := by
+  rw [DenseRange, Subtype.dense_iff, ← Set.range_comp]
+  exact (Submodule.topologicalClosure_coe _).le
 
 /-- The polar `U` is a linear isometry from the range `T.abs.range` of `T.abs` to the orthogonal of
 the kernel `T.kerᗮ` of the continuous linear map `T : E →L[ℂ] F` such that `T = U ∘ T.abs`. -/
 def polarₗᵢ (T : E →L[ℂ] F) : T.abs.range.topologicalClosure →ₗᵢ[ℂ] F :=
-  T.polarₗᵢAux.extendOfIsometry
-    (e := Submodule.inclusion T.abs.range.le_topologicalClosure)
-    T.denseRange_inclusion
-    (by
-      rintro ⟨_, x, rfl⟩
-      simp [norm_abs_apply])
+  (T : E →ₗ[ℂ] F).extendOfIsometry T.abs.denseRange_codRestrict_topologicalClosure_range
+    fun x ↦ (norm_abs_apply T x).symm
 
 theorem polarₗᵢ_apply (T : E →L[ℂ] F) (x : E) :
-    T.polarₗᵢ ⟨T.abs x, T.abs.range.le_topologicalClosure ⟨x, rfl⟩⟩ = T x := by
-  rw [← Submodule.inclusion_apply T.abs.range.le_topologicalClosure
-    ⟨T.abs x, LinearMap.mem_range_self _ x⟩]
-  simp [polarₗᵢ]
+    T.polarₗᵢ ⟨T.abs x, T.abs.range.le_topologicalClosure ⟨x, rfl⟩⟩ = T x :=
+  LinearMap.extendOfIsometry_eq _ _ _ x
 
 theorem range_polarₗᵢ (T : E →L[ℂ] F) :
     T.polarₗᵢ.range = T.range.topologicalClosure := by
   apply le_antisymm
   · rintro _ ⟨m, rfl⟩
     rw [← SetLike.mem_coe, Submodule.topologicalClosure_coe]
-    refine T.denseRange_inclusion.induction_on m
-      (isClosed_closure.preimage T.polarₗᵢ.toContinuousLinearMap.continuous) ?_
-    rintro ⟨_, x, rfl⟩
+    refine T.abs.denseRange_codRestrict_topologicalClosure_range.induction_on m
+      (isClosed_closure.preimage T.polarₗᵢ.toContinuousLinearMap.continuous) fun x ↦ ?_
     exact subset_closure ⟨x, T.polarₗᵢ_apply x ▸ rfl⟩
   · refine Submodule.topologicalClosure_minimal _ ?_
       T.polarₗᵢ.isometry.isClosedEmbedding.isClosed_range
@@ -101,82 +92,58 @@ theorem polarₗᵢ_comp_adjoint (T : E →L[ℂ] F) :
 `T.abs` to the orthogonal of the kernel `T.kerᗮ` of `T` and extended by zero from `T.abs.range`
 to `E`. -/
 @[expose]
-def polar (T : E →L[ℂ] F) : E →L[ℂ] F :=
-  T.polarₗᵢ.toContinuousLinearMap ∘L T.abs.range.topologicalClosure.orthogonalProjectionOnto
+def polar (T : E →L[ℂ] F) : E →L[ℂ] F := T.polarₗᵢ.extendByZero
 
-theorem polar_def (T : E →L[ℂ] F) :
-    T.polar = T.polarₗᵢ.toContinuousLinearMap ∘L
-      T.abs.range.topologicalClosure.orthogonalProjectionOnto :=
-  rfl
+theorem polar_def (T : E →L[ℂ] F) : T.polar = T.polarₗᵢ.extendByZero := rfl
 
-theorem apply_eq_zero_tfae (T : E →L[ℂ] F) (x : E) :
-    List.TFAE [T x = 0, T.polar x = 0, T.abs x = 0] := by
-  tfae_have 1 ↔ 3 := by
-    rw [← norm_eq_zero (a := T x), ← norm_eq_zero (a := T.abs x), norm_abs_apply]
-  have hT : T.polar x = 0 ↔ (∀ u ∈ T.abs.range, ⟪u, x⟫_ℂ = 0) := by
-    rw [polar_def, ContinuousLinearMap.comp_apply, LinearIsometry.coe_toContinuousLinearMap,
-      map_eq_zero_iff _ T.polarₗᵢ.injective, Submodule.orthogonalProjectionOnto_eq_zero_iff,
-      Submodule.orthogonal_closure, Submodule.mem_orthogonal]
-  tfae_have 2 → 3 := by
-    rw [hT]
-    intro h
-    apply (inner_self_eq_zero (𝕜 := ℂ)).mp
-    rw [← ContinuousLinearMap.adjoint_inner_left, T.isSelfAdjoint_abs.adjoint_eq]
-    exact h (T.abs (T.abs x)) ⟨T.abs x, rfl⟩
-  tfae_have 3 → 2 := by
-    rw [hT]
-    rintro h _ ⟨y, rfl⟩
-    rw [← T.isSelfAdjoint_abs.adjoint_eq]
-    simp [← ContinuousLinearMap.adjoint_inner_right, h]
-  tfae_finish
+theorem isPartialIsometry_polar (T : E →L[ℂ] F) : T.polar.IsPartialIsometry :=
+  T.polarₗᵢ.isPartialIsometry_extendByZero
 
-theorem polar_eq_zero_iff (T : E →L[ℂ] F) (x : E) : T.polar x = 0 ↔ T x = 0 :=
-  (T.apply_eq_zero_tfae x).out 2 1
+theorem ker_polar (T : E →L[ℂ] F) : T.polar.ker = T.ker := by
+  rw [polar_def, LinearIsometry.ker_extendByZero, Submodule.orthogonal_closure, orthogonal_range,
+    T.isSelfAdjoint_abs.adjoint_eq, ker_abs]
 
-theorem abs_eq_zero_iff (T : E →L[ℂ] F) (x : E) : T.abs x = 0 ↔ T x = 0 :=
-  (T.apply_eq_zero_tfae x).out 3 1
+theorem polar_eq_zero_iff (T : E →L[ℂ] F) (x : E) : T.polar x = 0 ↔ T x = 0 := by
+  simpa using SetLike.ext_iff.mp T.ker_polar x
+
+theorem abs_eq_zero_iff (T : E →L[ℂ] F) (x : E) : T.abs x = 0 ↔ T x = 0 := by
+  rw [← norm_eq_zero, norm_abs_apply, norm_eq_zero]
 
 theorem polar_eq_zero_iff_abs_eq_zero (T : E →L[ℂ] F) (x : E) :
     T.polar x = 0 ↔ T.abs x = 0 :=
-  (T.apply_eq_zero_tfae x).out 2 3
+  (T.polar_eq_zero_iff x).trans (T.abs_eq_zero_iff x).symm
 
-theorem ker_polar (T : E →L[ℂ] F) : T.polar.ker = T.ker := by
-  ext x
-  simp [LinearMap.mem_ker, T.polar_eq_zero_iff]
+theorem apply_eq_zero_tfae (T : E →L[ℂ] F) (x : E) :
+    List.TFAE [T x = 0, T.polar x = 0, T.abs x = 0] := by
+  tfae_have 1 ↔ 2 := (T.polar_eq_zero_iff x).symm
+  tfae_have 1 ↔ 3 := (T.abs_eq_zero_iff x).symm
+  tfae_finish
 
 theorem orthogonal_ker_eq_topologicalClosure_range_abs (T : E →L[ℂ] F) :
     T.kerᗮ = T.abs.range.topologicalClosure := by
   rw [← T.ker_abs, orthogonal_ker, T.isSelfAdjoint_abs.adjoint_eq]
 
 theorem range_polar (T : E →L[ℂ] F) : T.polar.range = T.range.topologicalClosure := by
-  rw [← range_polarₗᵢ, polar_def, toLinearMap_comp]
-  refine LinearMap.range_comp_of_range_eq_top _ ?_
-  exact LinearMap.range_eq_top.mpr fun v ↦
-    ⟨v, Submodule.orthogonalProjectionOnto_mem_subspace_eq_self v⟩
+  rw [polar_def, LinearIsometry.range_extendByZero]
+  exact T.range_polarₗᵢ
 
 theorem polar_comp_polar_adjoint_eq_starProjection (T : E →L[ℂ] F) :
     T.polar ∘L T.polar.adjoint = T.range.topologicalClosure.starProjection := by
-  rw [← polarₗᵢ_comp_adjoint]
-  ext x
-  simp [polar_def, adjoint_comp, Submodule.adjoint_orthogonalProjectionOnto]
+  rw [polar_def, LinearIsometry.self_comp_adjoint_extendByZero, polarₗᵢ_comp_adjoint]
 
 theorem polar_adjoint_comp_polar_eq_starProjection (T : E →L[ℂ] F) :
-    T.polar.adjoint ∘L T.polar = T.abs.range.topologicalClosure.starProjection := by
-  simp_rw +singlePass [polar_def, adjoint_comp, comp_assoc,
-    ← comp_assoc T.polarₗᵢ.toContinuousLinearMap.adjoint]
-  simp [Submodule.adjoint_orthogonalProjectionOnto, one_def, id_comp,
-    Submodule.starProjection_def]
+    T.polar.adjoint ∘L T.polar = T.abs.range.topologicalClosure.starProjection :=
+  T.polarₗᵢ.adjoint_comp_self_extendByZero
 
 theorem polar_comp_abs (T : E →L[ℂ] F) : T.polar ∘L T.abs = T := by
   ext x
-  simp [polar_def, ← polarₗᵢ_apply T x, Subtype.ext_iff, Submodule.starProjection_eq_self_iff,
-    T.abs.range.le_topologicalClosure _]
+  exact (T.polarₗᵢ.extendByZero_apply_coe ⟨T.abs x, _⟩).trans (T.polarₗᵢ_apply x)
 
 theorem polar_adjoint_comp_self_eq_abs (T : E →L[ℂ] F) : T.polar.adjoint ∘L T = T.abs := by
   nth_rw 2 [← T.polar_comp_abs]
+  rw [← comp_assoc, polar_adjoint_comp_polar_eq_starProjection]
   ext x
-  simp [← comp_apply T.polar.adjoint T.polar, polar_adjoint_comp_polar_eq_starProjection,
-    Submodule.starProjection_eq_self_iff, T.abs.range.le_topologicalClosure _]
+  exact Submodule.starProjection_eq_self_iff.mpr (T.abs.range.le_topologicalClosure ⟨x, rfl⟩)
 
 theorem polar_unique {T : E →L[ℂ] F} {W : E →L[ℂ] F} (h : W ∘L T.abs = T)
     (hker : W.ker = T.ker) : W = T.polar := by
@@ -221,11 +188,8 @@ theorem adjoint_polar (T : E →L[ℂ] F) : T.polar.adjoint = T.adjoint.polar :=
       polar_adjoint_comp_self_eq_abs, abs_comp_polar_adjoint]
   · rw [← orthogonal_range, ← orthogonal_range, range_polar, Submodule.orthogonal_closure]
 
-theorem norm_polar_le_one (T : E →L[ℂ] F) : ‖T.polar‖ ≤ 1 := by
-  refine ContinuousLinearMap.opNorm_le_bound _ zero_le_one fun x ↦ ?_
-  rw [one_mul, polar_def, ContinuousLinearMap.comp_apply,
-    LinearIsometry.coe_toContinuousLinearMap, LinearIsometry.norm_map]
-  exact Submodule.norm_orthogonalProjectionOnto_apply_le _ x
+theorem norm_polar_le_one (T : E →L[ℂ] F) : ‖T.polar‖ ≤ 1 :=
+  T.isPartialIsometry_polar.norm_le
 
 end Polar
 
