@@ -160,6 +160,56 @@ theorem extendOfNorm_unique (h_dense : DenseRange e) (C : ℝ) (h_norm : ∀ (x 
   rw [compLeftInverse_apply_of_bdd _ _ ⟨C, h_norm⟩ x y hxy]
   simp [← hxy, ← H]
 
+/-- Without the norm estimate, `extendOfNorm` is the junk value `0`. -/
+theorem extendOfNorm_of_not_bdd (h_dense : DenseRange e)
+    (h_norm : ¬ ∃ C, ∀ x, ‖f x‖ ≤ C * ‖e x‖) : f.extendOfNorm e = 0 := by
+  simp only [extendOfNorm, compLeftInverse, h_norm, ↓reduceDIte]
+  exact ContinuousLinearMap.extend_zero (by simpa using! h_dense)
+    isUniformEmbedding_subtypeVal.isUniformInducing
+
+@[simp]
+theorem extendOfNorm_zero (h_dense : DenseRange e) :
+    (0 : E →ₛₗ[σ₁₂] F).extendOfNorm e = 0 :=
+  extendOfNorm_unique h_dense 0 (fun _ ↦ by simp) 0 (by ext; simp)
+
+theorem extendOfNorm_neg (h_dense : DenseRange e) (h_norm : ∃ C, ∀ x, ‖f x‖ ≤ C * ‖e x‖) :
+    (-f).extendOfNorm e = -f.extendOfNorm e := by
+  obtain ⟨C, hC⟩ := h_norm
+  refine extendOfNorm_unique h_dense C (fun x ↦ by simpa using hC x) _ ?_
+  ext x
+  simp [extendOfNorm_eq h_dense ⟨C, hC⟩]
+
+theorem extendOfNorm_add {g : E →ₛₗ[σ₁₂] F} (h_dense : DenseRange e)
+    (hf : ∃ C, ∀ x, ‖f x‖ ≤ C * ‖e x‖) (hg : ∃ C, ∀ x, ‖g x‖ ≤ C * ‖e x‖) :
+    (f + g).extendOfNorm e = f.extendOfNorm e + g.extendOfNorm e := by
+  obtain ⟨C, hC⟩ := hf
+  obtain ⟨D, hD⟩ := hg
+  refine extendOfNorm_unique h_dense (C + D) (fun x ↦ ?_) _ ?_
+  · rw [LinearMap.add_apply, add_mul]
+    exact (norm_add_le _ _).trans (add_le_add (hC x) (hD x))
+  · ext x
+    simp [extendOfNorm_eq h_dense ⟨C, hC⟩, extendOfNorm_eq h_dense ⟨D, hD⟩]
+
+theorem extendOfNorm_sub {g : E →ₛₗ[σ₁₂] F} (h_dense : DenseRange e)
+    (hf : ∃ C, ∀ x, ‖f x‖ ≤ C * ‖e x‖) (hg : ∃ C, ∀ x, ‖g x‖ ≤ C * ‖e x‖) :
+    (f - g).extendOfNorm e = f.extendOfNorm e - g.extendOfNorm e := by
+  have hg' : ∃ C, ∀ x, ‖(-g) x‖ ≤ C * ‖e x‖ := hg.imp fun _ h x ↦ by simpa using h x
+  rw [sub_eq_add_neg, extendOfNorm_add h_dense hf hg', extendOfNorm_neg h_dense hg,
+    sub_eq_add_neg]
+
+/-- The extension takes values in the closure of the range of `f`. -/
+theorem range_extendOfNorm_le [RingHomSurjective σ₁₂] (h_dense : DenseRange e)
+    (h_norm : ∃ C, ∀ x, ‖f x‖ ≤ C * ‖e x‖) :
+    LinearMap.range (f.extendOfNorm e : Eₗ →ₛₗ[σ₁₂] F) ≤
+      (LinearMap.range f).topologicalClosure := by
+  rintro _ ⟨x, rfl⟩
+  refine h_dense.induction_on (p := fun y ↦ f.extendOfNorm e y ∈
+      (LinearMap.range f).topologicalClosure) x
+    ((Submodule.isClosed_topologicalClosure _).preimage (f.extendOfNorm e).continuous)
+    fun z ↦ ?_
+  rw [extendOfNorm_eq h_dense h_norm]
+  exact Submodule.le_topologicalClosure _ ⟨z, rfl⟩
+
 end NormedDivisionRing
 
 section NormedField
@@ -174,6 +224,25 @@ variable {f : E →ₛₗ[σ₁₂] F} {e : E →ₗ[𝕜] Eₗ}
 theorem opNorm_extendOfNorm_le (h_dense : DenseRange e) {C : ℝ} (hC : 0 ≤ C)
     (h_norm : ∀ (x : E), ‖f x‖ ≤ C * ‖e x‖) : ‖f.extendOfNorm e‖ ≤ C :=
   (f.extendOfNorm e).opNorm_le_bound hC (norm_extendOfNorm_apply_le h_dense C h_norm)
+
+theorem extendOfNorm_smul (h_dense : DenseRange e) (h_norm : ∃ C, ∀ x, ‖f x‖ ≤ C * ‖e x‖)
+    (c : 𝕜₂) : (c • f).extendOfNorm e = c • f.extendOfNorm e := by
+  obtain ⟨C, hC⟩ := h_norm
+  refine extendOfNorm_unique h_dense (‖c‖ * C) (fun x ↦ ?_) _ ?_
+  · rw [LinearMap.smul_apply, norm_smul, mul_assoc]
+    exact mul_le_mul_of_nonneg_left (hC x) (norm_nonneg c)
+  · ext x
+    simp [extendOfNorm_eq h_dense ⟨C, hC⟩]
+
+theorem extendOfNorm_comp {G : Type*} [NormedAddCommGroup G] [NormedSpace 𝕜₂ G] [CompleteSpace G]
+    (h_dense : DenseRange e) (h_norm : ∃ C, ∀ x, ‖f x‖ ≤ C * ‖e x‖) (g : F →L[𝕜₂] G) :
+    (g.toLinearMap ∘ₛₗ f).extendOfNorm e = g ∘SL f.extendOfNorm e := by
+  obtain ⟨C, hC⟩ := h_norm
+  refine extendOfNorm_unique h_dense (‖g‖ * C) (fun x ↦ ?_) _ ?_
+  · rw [LinearMap.comp_apply, mul_assoc]
+    exact (g.le_opNorm _).trans (mul_le_mul_of_nonneg_left (hC x) (norm_nonneg g))
+  · ext x
+    simp [extendOfNorm_eq h_dense ⟨C, hC⟩]
 
 end NormedField
 
